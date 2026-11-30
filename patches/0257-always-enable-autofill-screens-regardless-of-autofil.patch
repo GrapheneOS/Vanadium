@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: vanadium-staging <107577710+vanadium-staging@users.noreply.github.com>
+From: quh4gko8 <88831734+quh4gko8@users.noreply.github.com>
 Date: Sun, 23 Nov 2025 04:08:57 +0000
 Subject: [PATCH] always enable autofill screens regardless of autofill
  settings
@@ -79,7 +79,7 @@ index de856cf83fb29..445c30d377fe5 100644
          }
  
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillPaymentMethodsFragment.java b/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillPaymentMethodsFragment.java
-index 3079b8eb13ee6..488a5bdfc14ed 100644
+index c024fbe8c579f..aaa4298442c55 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillPaymentMethodsFragment.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillPaymentMethodsFragment.java
 @@ -6,7 +6,7 @@ package org.chromium.chrome.browser.autofill.settings;
@@ -118,7 +118,7 @@ index 3079b8eb13ee6..488a5bdfc14ed 100644
      }
  
      private void createWalletReminderNoticePreference() {
-@@ -804,7 +804,7 @@ public class AutofillPaymentMethodsFragment extends ChromeBaseSettingsFragment
+@@ -808,7 +808,7 @@ public class AutofillPaymentMethodsFragment extends ChromeBaseSettingsFragment
          return ChromeFeatureList.isEnabled(
                          ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM)
                  && manager.getMaskedBankAccounts().length != 0
@@ -127,7 +127,7 @@ index 3079b8eb13ee6..488a5bdfc14ed 100644
      }
  
      private static boolean shouldShowManageNonCardPayment(
-@@ -813,7 +813,7 @@ public class AutofillPaymentMethodsFragment extends ChromeBaseSettingsFragment
+@@ -817,7 +817,7 @@ public class AutofillPaymentMethodsFragment extends ChromeBaseSettingsFragment
          return ChromeFeatureList.isEnabled(
                          ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM)
                  && (hasEwallets || showA2aToggle)
@@ -136,7 +136,7 @@ index 3079b8eb13ee6..488a5bdfc14ed 100644
      }
  
      static boolean shouldShowOtherFinanceAccounts(
-@@ -822,7 +822,7 @@ public class AutofillPaymentMethodsFragment extends ChromeBaseSettingsFragment
+@@ -826,7 +826,7 @@ public class AutofillPaymentMethodsFragment extends ChromeBaseSettingsFragment
          return !ChromeFeatureList.isEnabled(
                          ChromeFeatureList.AUTOFILL_ENABLE_SEPARATE_PIX_PREFERENCE_ITEM)
                  && (hasEwallets || hasPixAccounts)
@@ -145,7 +145,7 @@ index 3079b8eb13ee6..488a5bdfc14ed 100644
      }
  
      private static boolean shouldShowMandatoryReauthSwitch() {
-@@ -833,31 +833,31 @@ public class AutofillPaymentMethodsFragment extends ChromeBaseSettingsFragment
+@@ -837,31 +837,31 @@ public class AutofillPaymentMethodsFragment extends ChromeBaseSettingsFragment
  
      private static boolean shouldShowCardBenefitsPref(
              PersonalDataManager manager, Profile profile) {
@@ -182,7 +182,7 @@ index 3079b8eb13ee6..488a5bdfc14ed 100644
                  && manager.isAutofillPaymentMethodsEnabled()
                  && manager.shouldShowAddIbanButtonOnSettingsPage();
      }
-@@ -891,7 +891,7 @@ public class AutofillPaymentMethodsFragment extends ChromeBaseSettingsFragment
+@@ -895,7 +895,7 @@ public class AutofillPaymentMethodsFragment extends ChromeBaseSettingsFragment
                                      && ChromeFeatureList.isEnabled(
                                              ChromeFeatureList
                                                      .FACILITATED_PAYMENTS_ENABLE_A2A_PAYMENT);
@@ -308,10 +308,10 @@ index 051381e3b2d70..5d5ce898bb876 100644
      }
  
 diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/RadioButtonGroupThirdPartyPreference.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/RadioButtonGroupThirdPartyPreference.java
-index feeb355a88b76..14af219f12aca 100644
+index 5e66d798121d0..6822b7252e3fc 100644
 --- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/RadioButtonGroupThirdPartyPreference.java
 +++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/RadioButtonGroupThirdPartyPreference.java
-@@ -99,6 +99,19 @@ public final class RadioButtonGroupThirdPartyPreference
+@@ -98,6 +98,19 @@ public final class RadioButtonGroupThirdPartyPreference
  
          group.setOnCheckedChangeListener(this::onCheckedChanged);
          setSelectedOption(mSelectedOption); // Update UI according to internal state.
@@ -332,10 +332,10 @@ index feeb355a88b76..14af219f12aca 100644
  
      /**
 diff --git a/chrome/browser/ui/android/strings/android_chrome_strings.grd b/chrome/browser/ui/android/strings/android_chrome_strings.grd
-index 74b52f4536cae..ae5ef36202d47 100644
+index 94eff5931d0d8..aebc74cd99e62 100644
 --- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
 +++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
-@@ -765,9 +765,15 @@ For more settings that use data to improve your Vanadium experience, go to <ph n
+@@ -777,9 +777,15 @@ For more settings that use data to improve your Vanadium experience, go to <ph n
        <message name="IDS_AUTOFILL_OPTIONS_CONFIRM_RESTART" desc="Description below switch toggling the use of third-party autofill in Vanadium." formatter_data="android_java">
          Restart Vanadium
        </message>
@@ -368,10 +368,10 @@ index 0000000000000..7ad19dc30474d
 +0397c7f77964cacbe565a8765976018a14a2e62a
 \ No newline at end of file
 diff --git a/components/autofill_strings.grdp b/components/autofill_strings.grdp
-index fc1b07c8ab3aa..dd70baec6e73e 100644
+index f382643bae384..6647bb9278f0c 100644
 --- a/components/autofill_strings.grdp
 +++ b/components/autofill_strings.grdp
-@@ -533,9 +533,15 @@
+@@ -536,9 +536,15 @@
        Autofill using another service
      </message>
      <message name="IDS_AUTOFILL_THIRD_PARTY_FILLING_DEFAULT_DESCRIPTION" desc="Description shown on the option to use the default Vanadium autofill experience." formatter_data="android_java">
