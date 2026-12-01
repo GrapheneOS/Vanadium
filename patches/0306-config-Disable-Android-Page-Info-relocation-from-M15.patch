@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: quh4gko8 <88831734+quh4gko8@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 05:09:15 +0000
+Subject: [PATCH] [config] Disable Android Page Info relocation from M158
+
+---
+ .../vanadium/config/host/ConfigGeneratorImpl.kt | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/vanadium/android_config/proto/host/java/src/app/vanadium/config/host/ConfigGeneratorImpl.kt b/vanadium/android_config/proto/host/java/src/app/vanadium/config/host/ConfigGeneratorImpl.kt
+index f10117c801b46..cc02b71af1840 100644
+--- a/vanadium/android_config/proto/host/java/src/app/vanadium/config/host/ConfigGeneratorImpl.kt
++++ b/vanadium/android_config/proto/host/java/src/app/vanadium/config/host/ConfigGeneratorImpl.kt
+@@ -518,6 +518,23 @@ private fun unsortedConfigs(): List<Config> {
+         )
+     }
+ 
++    configs += config {
++        spec = spec {
++            specTypesWithVersionBounds(
++                specTypesList = listOf(SpecType.BROWSER),
++                minVanadiumVersion = VanadiumVersion(major = 8104, minor = 0),
++            )
++        }
++        addAllFlags(
++            flags(
++                flag {
++                    flagName = "AndroidPageInfoAsAppMenuItem"
++                    flagType = FlagType.DISABLED_FEATURE
++                },
++            )
++        )
++    }
++
+     return configs
+ }
+ 

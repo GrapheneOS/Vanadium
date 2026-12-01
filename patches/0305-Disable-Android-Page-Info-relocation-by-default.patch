@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: quh4gko8 <88831734+quh4gko8@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 05:09:15 +0000
+Subject: [PATCH] Disable Android Page Info relocation by default
+
+Keep Page Info available in the URL bar while the default Back
+feature continues to provide the Site controls overflow row. Set the
+Java cached default and native feature default together so startup
+and native initialization agree.
+---
+ chrome/browser/flags/android/chrome_feature_list.cc             | 2 +-
+ .../org/chromium/chrome/browser/flags/ChromeFeatureList.java    | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/flags/android/chrome_feature_list.cc b/chrome/browser/flags/android/chrome_feature_list.cc
+index 88dce298db0dc..608b9a66d7e75 100644
+--- a/chrome/browser/flags/android/chrome_feature_list.cc
++++ b/chrome/browser/flags/android/chrome_feature_list.cc
+@@ -711,7 +711,7 @@ BASE_FEATURE(kAndroidNewManagementNotice, base::FEATURE_DISABLED_BY_DEFAULT);
+ BASE_FEATURE(kAndroidNewTabButtonTabstripWebUI, base::FEATURE_DISABLED_BY_DEFAULT);
+ BASE_FEATURE(kAndroidOmniboxFocusedNewTabPage, base::FEATURE_DISABLED_BY_DEFAULT);
+ BASE_FEATURE(kAndroidOpenIncognitoAsWindowRestrictions, base::FEATURE_ENABLED_BY_DEFAULT);
+-BASE_FEATURE(kAndroidPageInfoAsAppMenuItem, base::FEATURE_ENABLED_BY_DEFAULT);
++BASE_FEATURE(kAndroidPageInfoAsAppMenuItem, base::FEATURE_DISABLED_BY_DEFAULT);
+ BASE_FEATURE(kAndroidProgressBarVisualUpdate, base::FEATURE_DISABLED_BY_DEFAULT);
+ BASE_FEATURE(kAndroidSaveCardNonBlockingDialog, base::FEATURE_ENABLED_BY_DEFAULT);
+ BASE_FEATURE(kAndroidSetGoogleAccountInHelp, base::FEATURE_ENABLED_BY_DEFAULT);
+diff --git a/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java b/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
+index d9b0c79b1b1ef..b792fd9db22fd 100644
+--- a/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
++++ b/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
+@@ -981,7 +981,7 @@ public abstract class ChromeFeatureList {
+     public static final CachedFlag sAndroidOpenIncognitoAsWindowRestrictions =
+             newCachedFlag(ANDROID_OPEN_INCOGNITO_AS_WINDOW_RESTRICTIONS, true);
+     public static final CachedFlag sAndroidPageInfoAsAppMenuItem =
+-            newCachedFlag(ANDROID_PAGE_INFO_AS_APP_MENU_ITEM, true);
++            newCachedFlag(ANDROID_PAGE_INFO_AS_APP_MENU_ITEM, false);
+     public static final CachedFlag sAndroidProgressBarVisualUpdate =
+             newCachedFlag(
+                     ANDROID_PROGRESS_BAR_VISUAL_UPDATE,
