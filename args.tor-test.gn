@@ -1,0 +1,65 @@
+# GN args for a sideloadable Tor-isolation test build.
+# Does not replace production Vanadium (app.vanadium.browser).
+# Usage (on a Chromium checkout with Vanadium patches applied):
+#   cp path/to/Vanadium/args.tor-test.gn out/Default/args.gn
+#   gn gen out/Default
+#   autoninja -C out/Default chrome_public_apk
+#   adb install -r out/Default/apks/VanadiumBrowser.apk
+#
+# Requires Orbot (or another Tor SOCKS5 client) with KeepAliveIsolateSOCKSAuth /
+# "Keep Isolated Circuits Alive" enabled; default SOCKS is 127.0.0.1:9050.
+
+target_os = "android"
+# change to x64 for x86_64 targets
+target_cpu = "arm64"
+enable_android_secondary_abi = false
+
+android_channel = "stable"
+
+ext_version_enabled = true
+ext_version_increment = "0"
+
+is_component_build = false
+is_debug = false
+is_official_build = true
+symbol_level = 1
+disable_fieldtrial_testing_config = true
+
+dfmify_dev_ui = false
+
+# Restore M125 and older behavior of Password Manager settings,
+# which is Play services independent. This feature is planned
+# to be deprecated in 6 months, based on
+# https://chromium-review.googlesource.com/c/chromium/src/+/5493819
+use_login_database_as_backend = true
+
+# enable patented codecs
+ffmpeg_branding = "Chrome"
+proprietary_codecs = true
+
+is_cfi = true
+use_cfi_cast = true
+
+enable_vr = false
+enable_arcore = false
+enable_openxr = false
+enable_cardboard = false
+enable_remoting = false
+enable_reporting = false
+
+# Distinct package so the test APK can coexist with production Vanadium.
+chrome_public_manifest_package = "app.vanadium.browser.tor"
+system_webview_package_name = "app.vanadium.webview"
+
+config_apk_package = "app.vanadium.config"
+config_apk_certdigest = "c6adb8b83c6d4c17d292afde56fd488a51d316ff8f2c11c5410223bff8a7dbb3"
+config_apk_version_name = "228"
+config_apk_version_code = "228"
+config_apk_is_debug = false
+
+android_static_analysis = "off"
+
+use_siso = true
+
+v8_enable_drumbrake = true
+v8_drumbrake_bounds_checks = true
