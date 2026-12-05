@@ -1,0 +1,202 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: quh4gko8 <88831734+quh4gko8@users.noreply.github.com>
+Date: Thu, 7 Dec 2023 08:19:44 +0000
+Subject: [PATCH] content-filtering: Bridge Config APK ruleset fetching to
+ native
+
+Read the selected ruleset and stage its bytes for native indexing.
+Keep one file writer in the Browser process and create it on demand.
+Expose the config initialization check and staging file deletion to
+native callers through JNI.
+---
+ .../subresource_filter/ext/android/BUILD.gn   | 37 ++++++++++
+ .../subresource_filter/ext/android/DEPS       |  3 +
+ .../SubresourceFilterFetching.java            | 70 +++++++++++++++++++
+ .../android/subresource_filter_fetching.cc    | 24 +++++++
+ .../ext/android/subresource_filter_fetching.h | 15 ++++
+ 5 files changed, 149 insertions(+)
+ create mode 100644 vanadium/chromium_src/components/subresource_filter/ext/android/BUILD.gn
+ create mode 100644 vanadium/chromium_src/components/subresource_filter/ext/android/DEPS
+ create mode 100644 vanadium/chromium_src/components/subresource_filter/ext/android/java/src/org/chromium/components/subresource_filter/SubresourceFilterFetching.java
+ create mode 100644 vanadium/chromium_src/components/subresource_filter/ext/android/subresource_filter_fetching.cc
+ create mode 100644 vanadium/chromium_src/components/subresource_filter/ext/android/subresource_filter_fetching.h
+
+diff --git a/vanadium/chromium_src/components/subresource_filter/ext/android/BUILD.gn b/vanadium/chromium_src/components/subresource_filter/ext/android/BUILD.gn
+new file mode 100644
+index 0000000000000..b2fe2a650db53
+--- /dev/null
++++ b/vanadium/chromium_src/components/subresource_filter/ext/android/BUILD.gn
+@@ -0,0 +1,37 @@
++# Copyright 2020 The Chromium Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++import("//build/config/android/rules.gni")
++import("//third_party/jni_zero/jni_zero.gni")
++
++generate_jni("subresource_filter_fetching_jni_headers") {
++  sources = [
++    "java/src/org/chromium/components/subresource_filter/SubresourceFilterFetching.java",
++  ]
++}
++
++android_library("java") {
++  sources = [
++    "java/src/org/chromium/components/subresource_filter/SubresourceFilterFetching.java",
++  ]
++  deps = [
++    ":subresource_filter_fetching_jni_headers_java",
++    "//base:base_java",
++    "//third_party/jni_zero:jni_zero_java",
++    "//vanadium/android_config/components/subresource_filter:java",
++    "//vanadium/android_config/parser:config_app_parser_java",
++    "//vanadium/android_config/proto:config_proto_java",
++  ]
++}
++
++source_set("android") {
++  sources = [
++    "subresource_filter_fetching.cc",
++    "subresource_filter_fetching.h",
++  ]
++  deps = [
++    ":subresource_filter_fetching_jni_headers",
++    "//base",
++  ]
++}
+diff --git a/vanadium/chromium_src/components/subresource_filter/ext/android/DEPS b/vanadium/chromium_src/components/subresource_filter/ext/android/DEPS
+new file mode 100644
+index 0000000000000..5cd0867c848de
+--- /dev/null
++++ b/vanadium/chromium_src/components/subresource_filter/ext/android/DEPS
+@@ -0,0 +1,3 @@
++include_rules = [
++  "+base",
++]
+diff --git a/vanadium/chromium_src/components/subresource_filter/ext/android/java/src/org/chromium/components/subresource_filter/SubresourceFilterFetching.java b/vanadium/chromium_src/components/subresource_filter/ext/android/java/src/org/chromium/components/subresource_filter/SubresourceFilterFetching.java
+new file mode 100644
+index 0000000000000..46fecb1e3345e
+--- /dev/null
++++ b/vanadium/chromium_src/components/subresource_filter/ext/android/java/src/org/chromium/components/subresource_filter/SubresourceFilterFetching.java
+@@ -0,0 +1,70 @@
++package org.chromium.components.subresource_filter;
++
++import org.chromium.base.ContextUtils;
++import org.chromium.base.Log;
++import org.chromium.build.annotations.Nullable;
++import org.jni_zero.CalledByNative;
++import org.jni_zero.JNINamespace;
++
++import app.vanadium.config.VanadiumConfParser;
++import app.vanadium.config.components.subresourcefilter.SubresourceFilterRulesetFile;
++import app.vanadium.config.proto.VanadiumConfigProto.Component.ComponentType;
++
++@JNINamespace("subresource_filter")
++public class SubresourceFilterFetching {
++
++    private static final String TAG = "SubresourceFilterFetching";
++    private static final Object sRulesetFileLock = new Object();
++    private static @Nullable SubresourceFilterRulesetFile sRulesetFile;
++
++    // Lazily creates the single ruleset file object, only while the config is parsed. Never
++    // runs on the parse thread or in WebView (this class is browser-only).
++    private static @Nullable SubresourceFilterRulesetFile getRulesetFile() {
++        if (!VanadiumConfParser.isInitialized()) {
++            Log.w(TAG, "config not initialized");
++            return null;
++        }
++        synchronized (sRulesetFileLock) {
++            if (sRulesetFile == null) {
++                sRulesetFile =
++                        new SubresourceFilterRulesetFile(ContextUtils.getApplicationContext());
++            }
++            return sRulesetFile;
++        }
++    }
++
++    public static long getUnindexedRulesetVersion() {
++        return VanadiumConfParser.getConfigVersionCode();
++    }
++
++    @CalledByNative
++    public static boolean isInitialized() {
++        return VanadiumConfParser.isInitialized();
++    }
++
++    /**
++     * Reads the unindexed ruleset from the config on the calling thread and writes it for native
++     * indexing. Returns the path of the written file, also after a failed write, which is logged.
++     * Returns null if the config has no ruleset to write (the parser logs why), or if there is no
++     * ruleset file object (getRulesetFile() logs it).
++     */
++    public static @Nullable String writeUnindexedRuleset() {
++        byte[] data =
++                VanadiumConfParser.getByteArrayForComponent(ComponentType.SUBRESOURCE_FILTER_TOOLS);
++        if (data == null) {
++            return null;
++        }
++        SubresourceFilterRulesetFile file = getRulesetFile();
++        if (file == null) {
++            return null;
++        }
++        file.write(data);
++        return file.path();
++    }
++
++    @CalledByNative
++    public static boolean deleteUnindexedFile() {
++        SubresourceFilterRulesetFile file = getRulesetFile();
++        return file != null && file.delete();
++    }
++}
+diff --git a/vanadium/chromium_src/components/subresource_filter/ext/android/subresource_filter_fetching.cc b/vanadium/chromium_src/components/subresource_filter/ext/android/subresource_filter_fetching.cc
+new file mode 100644
+index 0000000000000..6850165f1d616
+--- /dev/null
++++ b/vanadium/chromium_src/components/subresource_filter/ext/android/subresource_filter_fetching.cc
+@@ -0,0 +1,24 @@
++// Copyright 2021 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "vanadium/chromium_src/components/subresource_filter/ext/android/subresource_filter_fetching.h"
++
++#include <string>
++
++#include "base/android/jni_android.h"
++#include "vanadium/chromium_src/components/subresource_filter/ext/android/subresource_filter_fetching_jni_headers/SubresourceFilterFetching_jni.h"
++
++namespace subresource_filter {
++
++bool IsInitializedFromConfig() {
++  JNIEnv* env = base::android::AttachCurrentThread();
++  return Java_SubresourceFilterFetching_isInitialized(env);
++}
++
++bool DeleteUnindexedFile() {
++  JNIEnv* env = base::android::AttachCurrentThread();
++  return Java_SubresourceFilterFetching_deleteUnindexedFile(env);
++}
++
++}
+diff --git a/vanadium/chromium_src/components/subresource_filter/ext/android/subresource_filter_fetching.h b/vanadium/chromium_src/components/subresource_filter/ext/android/subresource_filter_fetching.h
+new file mode 100644
+index 0000000000000..6e312272dc9b6
+--- /dev/null
++++ b/vanadium/chromium_src/components/subresource_filter/ext/android/subresource_filter_fetching.h
+@@ -0,0 +1,15 @@
++// Copyright 2021 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef COMPONENTS_SUBRESOURCE_FILTER_ANDROID_CONFIG_SUBRESOURCE_FILTER_FETCHING_H_
++#define COMPONENTS_SUBRESOURCE_FILTER_ANDROID_CONFIG_SUBRESOURCE_FILTER_FETCHING_H_
++
++#include <string>
++
++namespace subresource_filter {
++bool IsInitializedFromConfig();
++bool DeleteUnindexedFile();
++} // namespace subresource_filter
++
++#endif // COMPONENTS_SUBRESOURCE_FILTER_ANDROID_CONFIG_SUBRESOURCE_FILTER_FETCHING_H_

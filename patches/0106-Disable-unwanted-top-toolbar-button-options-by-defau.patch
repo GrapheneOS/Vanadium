@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: quh4gko8 <88831734+quh4gko8@users.noreply.github.com>
+Date: Tue, 18 Jun 2024 18:50:35 +0000
+Subject: [PATCH] Disable unwanted top toolbar button options by default
+
+This includes the translate buttons, glic button.
+---
+ .../settings/RadioButtonGroupAdaptiveToolbarPreference.java | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/adaptive/settings/RadioButtonGroupAdaptiveToolbarPreference.java b/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/adaptive/settings/RadioButtonGroupAdaptiveToolbarPreference.java
+index 60e84c651da30..8c2869a01eeff 100644
+--- a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/adaptive/settings/RadioButtonGroupAdaptiveToolbarPreference.java
++++ b/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/adaptive/settings/RadioButtonGroupAdaptiveToolbarPreference.java
+@@ -183,9 +183,15 @@ public class RadioButtonGroupAdaptiveToolbarPreference extends ContainedRadioBut
+         updateTranslateButtonVisibility();
+         updateGlicButtonVisibility();
+ 
++        updateRemoveUnneededButtons();
+         if (mOnComponentUpdated != null) mOnComponentUpdated.run();
+     }
+ 
++    private void updateRemoveUnneededButtons() {
++        updateButtonVisibility(mTranslateButton, false);
++        updateButtonVisibility(mGlicButton, false);
++    }
++
+     @Override
+     public void onCheckedChanged(@Nullable RadioGroup group, int checkedId) {
+         if (!isBound()) return;

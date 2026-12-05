@@ -12,7 +12,7 @@ Subject: [PATCH] Add hooks for ChromeApplicationImpl to initialize
  create mode 100644 vanadium/chromium_src/chrome/android/java/src/org/chromium/chrome/browser/ChromeApplicationImplHooks.java
 
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ChromeApplicationImpl.java b/chrome/android/java/src/org/chromium/chrome/browser/ChromeApplicationImpl.java
-index 1ee4c2d5200c3..508897dc9d89a 100644
+index 1ee4c2d5200c3..9fe1f36c382d3 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/ChromeApplicationImpl.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/ChromeApplicationImpl.java
 @@ -44,10 +44,17 @@ import org.chromium.url.GURL;
@@ -38,7 +38,7 @@ index 1ee4c2d5200c3..508897dc9d89a 100644
      public void onConfigurationChanged(Configuration newConfig) {
          super.onConfigurationChanged(newConfig);
 +
-+        ChromeApplicationImplHooks.onConfigurationChanged();
++        ChromeApplicationImplHooks.onConfigurationChanged(newConfig);
          // TODO(huayinz): Add observer pattern for application configuration changes.
          SystemNightModeMonitor.getInstance().onApplicationConfigurationChanged();
      }
@@ -56,7 +56,7 @@ index 3b559cb448cf6..9e82309253caa 100644
    "java/src/org/chromium/chrome/browser/privacy/settings/PrivacySettingsExt.java",
 diff --git a/vanadium/chromium_src/chrome/android/java/src/org/chromium/chrome/browser/ChromeApplicationImplHooks.java b/vanadium/chromium_src/chrome/android/java/src/org/chromium/chrome/browser/ChromeApplicationImplHooks.java
 new file mode 100644
-index 0000000000000..67c1baff99321
+index 0000000000000..a3e9c5bfcd61e
 --- /dev/null
 +++ b/vanadium/chromium_src/chrome/android/java/src/org/chromium/chrome/browser/ChromeApplicationImplHooks.java
 @@ -0,0 +1,20 @@
@@ -77,6 +77,6 @@ index 0000000000000..67c1baff99321
 +    public static void onCreate() {
 +    }
 +
-+    public static void onConfigurationChanged() {
++    public static void onConfigurationChanged(Configuration oldConfig) {
 +    }
 +}
