@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: inthewaves <inthewaves@pm.me>
+Date: Fri, 4 Dec 2026 05:12:19 +0000
+Subject: [PATCH] Cap navigator.languages at the MaxAcceptLanguage setting in
+ Blink
+
+Apply the existing ReduceAcceptLanguageCount feature and its
+MaxAcceptLanguage parameter when Blink rebuilds navigator.languages from
+the accept-language preference. The cap runs in the shared
+NavigatorLanguage getter, so it covers windows and workers in every
+embedder. A DevTools accept-language override returns before the cap and
+is used whole, as before.
+
+This patch is stacked after "Limit WebView Accept-Language locale count",
+which already caps the value WebView gives the renderer and the HTTP
+Accept-Language header. Browser caps the renderer value with the same
+feature and parameter. At the default settings the renderer value is
+therefore already within the cap, and this patch adds a second,
+renderer-side enforcement point for the JavaScript-visible list. It does
+not change the HTTP header.
+
+Chromium removed the earlier Blink language reduction in
+https://chromium-review.googlesource.com/c/chromium/src/+/8679976.
+
+Allow language_experiments.h for navigator_language.cc only, and list
+the two language:: symbols in the Blink audit for that file only.
+---
+ third_party/blink/renderer/core/BUILD.gn                 | 1 +
+ third_party/blink/renderer/core/frame/DEPS               | 3 +++
+ .../blink/renderer/core/frame/navigator_language.cc      | 9 +++++++++
+ .../tools/blinkpy/presubmit/audit_non_blink_usage.py     | 7 +++++++
+ 4 files changed, 20 insertions(+)
+
+diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/renderer/core/BUILD.gn
+index bf9c2c4b6485a..f8a81155366fb 100644
+--- a/third_party/blink/renderer/core/BUILD.gn
++++ b/third_party/blink/renderer/core/BUILD.gn
+@@ -411,6 +411,7 @@ component("core") {
+     ":make_deprecation_info",
+     ":xml_ffi",
+     "//base",
++    "//components/language/core/common",
+     "//components/paint_preview/common",
+     "//components/performance_manager/public/mojom:mojom_blink",
+     "//components/shared_highlighting/core/common",
+diff --git a/third_party/blink/renderer/core/frame/DEPS b/third_party/blink/renderer/core/frame/DEPS
+index 4dd6a1915db6b..0348dd65afcdc 100644
+--- a/third_party/blink/renderer/core/frame/DEPS
++++ b/third_party/blink/renderer/core/frame/DEPS
+@@ -67,6 +67,9 @@ specific_include_rules = {
+   "mhtml_archive_test\\.cc": [
+     "+services/network/public/cpp/is_potentially_trustworthy.h",
+   ],
++  "navigator_language\\.cc": [
++    "+components/language/core/common/language_experiments.h",
++  ],
+   "picture_in_picture_controller\\.h": [
+     "+services/media_session/public/mojom/media_session.mojom-blink.h",
+   ],
+diff --git a/third_party/blink/renderer/core/frame/navigator_language.cc b/third_party/blink/renderer/core/frame/navigator_language.cc
+index a333624eaee89..7ae881b13f8a1 100644
+--- a/third_party/blink/renderer/core/frame/navigator_language.cc
++++ b/third_party/blink/renderer/core/frame/navigator_language.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "third_party/blink/renderer/core/frame/navigator_language.h"
+ 
++#include "base/feature_list.h"
++#include "components/language/core/common/language_experiments.h"
+ #include "third_party/blink/renderer/core/probe/core_probes.h"
+ #include "third_party/blink/renderer/platform/language.h"
+ #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
+@@ -77,6 +79,13 @@ void NavigatorLanguage::EnsureUpdatedLanguage() {
+ 
+   if (languages_dirty_) {
+     languages_ = ParseAndSanitize(GetAcceptLanguages());
++    if (base::FeatureList::IsEnabled(language::kReduceAcceptLanguageCount)) {
++      const int max_languages = language::kMaxAcceptLanguage.Get();
++      if (max_languages > 0 &&
++          languages_.size() > static_cast<wtf_size_t>(max_languages)) {
++        languages_.Shrink(max_languages);
++      }
++    }
+     languages_dirty_ = false;
+   }
+ }
+diff --git a/third_party/blink/tools/blinkpy/presubmit/audit_non_blink_usage.py b/third_party/blink/tools/blinkpy/presubmit/audit_non_blink_usage.py
+index 674ecd69801aa..c28082f016b60 100755
+--- a/third_party/blink/tools/blinkpy/presubmit/audit_non_blink_usage.py
++++ b/third_party/blink/tools/blinkpy/presubmit/audit_non_blink_usage.py
+@@ -2890,6 +2890,13 @@ _CONFIG = [
+             'subresource_filter::ScopedRule',
+         ],
+     },
++    {
++        'paths': ['third_party/blink/renderer/core/frame/navigator_language.cc'],
++        'allowed': [
++            'language::kMaxAcceptLanguage',
++            'language::kReduceAcceptLanguageCount',
++        ],
++    },
+     {
+         'paths': [
+             'third_party/blink/renderer/core/frame/web_frame_widget_impl.cc',
