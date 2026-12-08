@@ -14,10 +14,10 @@ Changes since:
  3 files changed, 29 insertions(+)
 
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
-index e42e2a1ff9171..ff94c5ff2dd9b 100644
+index bc5326de6f5fe..a1413a06dcec6 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
-@@ -1969,6 +1969,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+@@ -1990,6 +1990,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
                  return;
              }
  
@@ -26,7 +26,7 @@ index e42e2a1ff9171..ff94c5ff2dd9b 100644
              // The intent to use in maybeDispatchExplicitMainViewIntent(). We're explicitly
              // adding NEW_TASK flag to make sure backing from CCT brings up the caller activity,
              // and not Chrome
-@@ -2543,6 +2545,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+@@ -2568,6 +2570,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
              Log.i(TAG, "#initializeState");
              Intent intent = getIntent();
  
@@ -36,10 +36,10 @@ index e42e2a1ff9171..ff94c5ff2dd9b 100644
              PersistableBundle persistentState = getPersistentInstanceState();
              if (shouldPersistAcrossReboots() && persistentState != null) {
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/LaunchIntentDispatcher.java b/chrome/android/java/src/org/chromium/chrome/browser/LaunchIntentDispatcher.java
-index 5eb76d27b9ca5..9d235ab4e2725 100644
+index 67ba0118b0fc6..22e3224fea454 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/LaunchIntentDispatcher.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/LaunchIntentDispatcher.java
-@@ -586,6 +586,8 @@ public class LaunchIntentDispatcher {
+@@ -585,6 +585,8 @@ public class LaunchIntentDispatcher {
                  newIntent.setFlags(newIntent.getFlags() & ~Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
              }
              maybePutCallingAppPackage(newIntent);
