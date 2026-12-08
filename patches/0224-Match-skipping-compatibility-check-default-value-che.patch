@@ -12,10 +12,10 @@ Subject: [PATCH] Match skipping compatibility check default value checks in
  4 files changed, 67 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsMediator.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsMediator.java
-index 904cad66bfbf9..178e1dc3e5a2c 100644
+index d8480028aaca7..af4539f981f01 100644
 --- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsMediator.java
 +++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsMediator.java
-@@ -290,7 +290,7 @@ public class AutofillOptionsMediator implements ModalDialogProperties.Controller
+@@ -284,7 +284,7 @@ public class AutofillOptionsMediator implements ModalDialogProperties.Controller
              case AndroidAutofillAvailabilityStatus.ANDROID_AUTOFILL_NOT_SUPPORTED:
              case AndroidAutofillAvailabilityStatus.UNKNOWN_ANDROID_AUTOFILL_SERVICE:
              case AndroidAutofillAvailabilityStatus.ANDROID_AUTOFILL_SERVICE_IS_GOOGLE:
@@ -79,10 +79,10 @@ index bc0114c150bc7..b08c76fad2c14 100644
    RecordWhetherAndroidPrefResets(*prefs, uses_platform_autofill_);
    // Ensure the pref is reset if platform autofill is restricted.
 diff --git a/components/autofill/core/common/autofill_features.cc b/components/autofill/core/common/autofill_features.cc
-index 952087c75e4dc..0948fa54a9298 100644
+index 0f87bde00dec4..807f7c95934e0 100644
 --- a/components/autofill/core/common/autofill_features.cc
 +++ b/components/autofill/core/common/autofill_features.cc
-@@ -1076,6 +1076,15 @@ BASE_FEATURE(kAutofillSupportSplitZipCode, base::FEATURE_DISABLED_BY_DEFAULT);
+@@ -1135,6 +1135,15 @@ BASE_FEATURE(kAutofillSupportSplitZipCode, base::FEATURE_DISABLED_BY_DEFAULT);
  // globally, instead of just a handful of countries.
  BASE_FEATURE(kAutofillSupportStandaloneZipCodeGlobally,
               base::FEATURE_DISABLED_BY_DEFAULT);
@@ -99,10 +99,10 @@ index 952087c75e4dc..0948fa54a9298 100644
  // Kill switch: When enabled, AskForValuesToFill() throttling is skipped for
  // browser-initiated and explicit user triggers.
 diff --git a/components/autofill/core/common/autofill_features.h b/components/autofill/core/common/autofill_features.h
-index 296903835018f..3b116a8ef84e7 100644
+index b8e0d71cbc458..4ed77aae3bef4 100644
 --- a/components/autofill/core/common/autofill_features.h
 +++ b/components/autofill/core/common/autofill_features.h
-@@ -402,6 +402,31 @@ BASE_DECLARE_FEATURE(kAutofillSupportCombinedZipAndCityFR);
+@@ -434,6 +434,31 @@ BASE_DECLARE_FEATURE(kAutofillSupportCombinedZipAndCityFR);
  COMPONENT_EXPORT(AUTOFILL) BASE_DECLARE_FEATURE(kAutofillSupportSplitZipCode);
  COMPONENT_EXPORT(AUTOFILL)
  BASE_DECLARE_FEATURE(kAutofillSupportStandaloneZipCodeGlobally);
