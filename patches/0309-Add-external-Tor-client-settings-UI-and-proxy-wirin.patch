@@ -1,0 +1,606 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Robin Richtsfeld <robin.richtsfeld@gmail.com>
+Date: Wed, 2 Dec 2026 21:12:30 +0000
+Subject: [PATCH] Add external Tor client settings UI and proxy wiring
+
+Adds Privacy settings for routing Vanadium through an external Tor client
+such as Orbot (default socks5://127.0.0.1:9050), with guidance to enable
+KeepAliveIsolateSOCKSAuth / "Keep Isolated Circuits Alive" so first-party
+SOCKS credential isolation keeps circuits alive like Tor Browser.
+---
+ .../net/profile_network_context_service.cc    |   2 +
+ chrome/browser/net/proxy_config_monitor.cc    |  11 +-
+ chrome/common/pref_names.h                    |   9 ++
+ .../chrome/android/chrome_java_ext_deps.gni   |   1 +
+ .../java/res/xml/privacy_preferences_ext.xml  |   4 +
+ .../privacy/settings/PrivacySettingsExt.java  |  11 ++
+ .../browser/net/net_impl_cc_ext_deps.gni      |   1 +
+ .../browser/net/net_impl_cc_ext_sources.gni   |   1 +
+ .../chrome/browser/tor/android/BUILD.gn       |  36 +++++
+ .../android/java/res/xml/tor_preferences.xml  |  32 ++++
+ .../browser/tor/settings/TorSettings.java     | 137 ++++++++++++++++++
+ .../tor/settings/TorSettingsUtils.java        |  50 +++++++
+ .../chrome/browser/tor/tor_proxy_config.cc    |  47 ++++++
+ .../chrome/browser/tor/tor_proxy_config.h     |  29 ++++
+ .../strings/android_chrome_ext_strings.grdp   |  34 +++++
+ 15 files changed, 403 insertions(+), 2 deletions(-)
+ create mode 100644 vanadium/chromium_src/chrome/browser/tor/android/BUILD.gn
+ create mode 100644 vanadium/chromium_src/chrome/browser/tor/android/java/res/xml/tor_preferences.xml
+ create mode 100644 vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettings.java
+ create mode 100644 vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettingsUtils.java
+ create mode 100644 vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.cc
+ create mode 100644 vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.h
+
+diff --git a/chrome/browser/net/profile_network_context_service.cc b/chrome/browser/net/profile_network_context_service.cc
+index c06fd19..e4228b3 100644
+--- a/chrome/browser/net/profile_network_context_service.cc
++++ b/chrome/browser/net/profile_network_context_service.cc
+@@ -34,6 +34,7 @@
+ #include "build/build_config.h"
+ #include "build/chromeos_buildflags.h"
+ #include "chrome/browser/browser_features.h"
++#include "vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/content_settings/cookie_settings_factory.h"
+ #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+@@ -655,6 +656,7 @@ void ProfileNetworkContextService::RegisterProfilePrefs(
+   registry->RegisterIntegerPref(prefs::kCrossOriginReferrerPolicy,
+       static_cast<int>(network::mojom::CrossOriginReferrerPolicy::kDefault));
+   registry->RegisterListPref(prefs::kCACertificates);
++  vanadium::RegisterTorProfilePrefs(registry);
+   registry->RegisterListPref(prefs::kCACertificatesWithConstraints);
+   registry->RegisterListPref(prefs::kCADistrustedCertificates);
+   registry->RegisterListPref(prefs::kCAHintCertificates);
+diff --git a/chrome/browser/net/proxy_config_monitor.cc b/chrome/browser/net/proxy_config_monitor.cc
+index 387102a..73e0c2e 100644
+--- a/chrome/browser/net/proxy_config_monitor.cc
++++ b/chrome/browser/net/proxy_config_monitor.cc
+@@ -16,6 +16,7 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "components/enterprise/buildflags/buildflags.h"
+ #include "components/proxy_config/pref_proxy_config_tracker_impl.h"
++#include "vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "extensions/buildflags/buildflags.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+@@ -67,8 +69,13 @@ ProxyConfigMonitor::ProxyConfigMonitor(Profile* profile) {
+             enterprise_proxy_service);
+   }
+ 
+-  proxy_config_service_ = ProxyServiceFactory::CreateProxyConfigService(
+-      pref_proxy_config_tracker_.get(), profile);
++  if (vanadium::IsTorEnabled(profile->GetPrefs())) {
++    proxy_config_service_ =
++        vanadium::CreateTorProxyConfigService(profile->GetPrefs());
++  } else {
++    proxy_config_service_ = ProxyServiceFactory::CreateProxyConfigService(
++        pref_proxy_config_tracker_.get(), profile);
++  }
+ 
+   proxy_config_service_->AddObserver(this);
+ }
+diff --git a/chrome/common/pref_names.h b/chrome/common/pref_names.h
+index 821359e..8c0c210 100644
+--- a/chrome/common/pref_names.h
++++ b/chrome/common/pref_names.h
+@@ -874,6 +874,15 @@ inline constexpr char kEnableReferrers[] = "enable_referrers";
+ inline constexpr char kCrossOriginReferrerPolicy[] =
+     "cross_origin_referrer_policy";
+ 
++// Whether to route browser traffic through an external Tor SOCKS5 client.
++inline constexpr char kTorEnabled[] = "vanadium.tor_enabled";
++
++// Host of the external Tor SOCKS5 endpoint (default 127.0.0.1 for Orbot).
++inline constexpr char kTorSocksHost[] = "vanadium.tor_socks_host";
++
++// Port of the external Tor SOCKS5 endpoint (default 9050 for Orbot).
++inline constexpr char kTorSocksPort[] = "vanadium.tor_socks_port";
++
+ // Whether to send the DNT header.
+ inline constexpr char kEnableDoNotTrack[] = "enable_do_not_track";
+ 
+diff --git a/vanadium/chromium_src/chrome/android/chrome_java_ext_deps.gni b/vanadium/chromium_src/chrome/android/chrome_java_ext_deps.gni
+index 5fd1386..8609a20 100644
+--- a/vanadium/chromium_src/chrome/android/chrome_java_ext_deps.gni
++++ b/vanadium/chromium_src/chrome/android/chrome_java_ext_deps.gni
+@@ -14,6 +14,7 @@ chrome_java_ext_full_path_deps = [
+   "//vanadium/chromium_src/chrome/browser/referrer/android:cross_origin_referrer_settings_java",
+   "//vanadium/chromium_src/chrome/browser/subresource_filter/ext/android:java",
+   "//vanadium/chromium_src/chrome/browser/webrtc/android:webrtc_settings_java",
++  "//vanadium/chromium_src/chrome/browser/tor/android:tor_settings_java",
+   "//vanadium/chromium_src/components/variations/common_ext:buildflags_java",
+   "//vanadium/chromium_src/net/downstream/conn_checks/android:conn_checks_util_java",
+   "//vanadium/chromium_src/net/downstream/conn_checks/android:feature_map_java",
+diff --git a/vanadium/chromium_src/chrome/android/java/res/xml/privacy_preferences_ext.xml b/vanadium/chromium_src/chrome/android/java/res/xml/privacy_preferences_ext.xml
+index f1d44d6..e3409a0 100644
+--- a/vanadium/chromium_src/chrome/android/java/res/xml/privacy_preferences_ext.xml
++++ b/vanadium/chromium_src/chrome/android/java/res/xml/privacy_preferences_ext.xml
+@@ -28,5 +28,9 @@ that can be found in the LICENSE file.
+         android:key="cross_origin_referrer_policy"
+         android:title="@string/cross_origin_referrer_policy_title"
+         android:fragment="org.chromium.chrome.browser.referrer.settings.CrossOriginReferrerPolicySettings"/>
++    <org.chromium.components.browser_ui.settings.ChromeBasePreference
++        android:key="tor_settings"
++        android:title="@string/tor_settings_title"
++        android:fragment="org.chromium.chrome.browser.tor.settings.TorSettings"/>
+ </PreferenceScreen>
+ 
+diff --git a/vanadium/chromium_src/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/PrivacySettingsExt.java b/vanadium/chromium_src/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/PrivacySettingsExt.java
+index 4c33386..dc69775 100644
+--- a/vanadium/chromium_src/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/PrivacySettingsExt.java
++++ b/vanadium/chromium_src/chrome/android/java/src/org/chromium/chrome/browser/privacy/settings/PrivacySettingsExt.java
+@@ -18,6 +18,7 @@ import org.chromium.chrome.R;
+ import org.chromium.chrome.browser.preferences.Pref;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.referrer.settings.CrossOriginReferrerPolicySettings;
++import org.chromium.chrome.browser.tor.settings.TorSettings;
+ import org.chromium.chrome.browser.settings.ChromeManagedPreferenceDelegate;
+ import org.chromium.chrome.browser.webrtc.settings.WebRtcPolicySettings;
+ import org.chromium.components.browser_ui.settings.ChromeSwitchPreference;
+@@ -35,6 +36,7 @@ final class PrivacySettingsExt {
+             SharedPrefsExt.OPEN_LINKS_IN_INCOGNITO.getKey();
+     private static final String PREF_WEBRTC_POLICY = "webrtc_policy";
+     private static final String PREF_CROSS_ORIGIN_REFERRER_POLICY = "cross_origin_referrer_policy";
++    private static final String PREF_TOR_SETTINGS = "tor_settings";
+ 
+     private static final Preference.OnPreferenceChangeListener getListener(Profile profile) {
+         return (pref, val) -> {
+@@ -115,6 +117,11 @@ final class PrivacySettingsExt {
+         if (crossOriginReferrerPolicyPref != null) {
+             crossOriginReferrerPolicyPref.setOrder(PRIVACY_PREFERENCES_ORDER);
+         }
++
++        Preference torSettingsPref = prefFragment.findPreference(PREF_TOR_SETTINGS);
++        if (torSettingsPref != null) {
++            torSettingsPref.setOrder(PRIVACY_PREFERENCES_ORDER);
++        }
+     }
+ 
+     static void updatePreferences(PreferenceFragmentCompat prefFragment, Profile profile) {
+@@ -147,5 +154,9 @@ final class PrivacySettingsExt {
+                 prefFragment.findPreference(PREF_CROSS_ORIGIN_REFERRER_POLICY);
+         SettingsExtUtils.safelyUpdatePreference(/* preference */ crossOriginReferrerPolicyPref,
+                 /* newSummary */ CrossOriginReferrerPolicySettings.getSummary(profile, ctx));
++
++        Preference torSettingsPref = prefFragment.findPreference(PREF_TOR_SETTINGS);
++        SettingsExtUtils.safelyUpdatePreference(/* preference */ torSettingsPref,
++                /* newSummary */ TorSettings.getSummary(profile, ctx));
+     }
+ }
+diff --git a/vanadium/chromium_src/chrome/browser/net/net_impl_cc_ext_deps.gni b/vanadium/chromium_src/chrome/browser/net/net_impl_cc_ext_deps.gni
+index f6d2803..308cd80 100644
+--- a/vanadium/chromium_src/chrome/browser/net/net_impl_cc_ext_deps.gni
++++ b/vanadium/chromium_src/chrome/browser/net/net_impl_cc_ext_deps.gni
+@@ -6,6 +6,7 @@
+ # Three lines of code for minimizing conflicts in rebasing changes
+ # Three lines of code for minimizing conflicts in rebasing changes
+ net_impl_cc_ext_full_path_deps = [
++  "//net",
+ ]
+ # Three lines of code for minimizing conflicts in rebasing changes
+ # Three lines of code for minimizing conflicts in rebasing changes
+diff --git a/vanadium/chromium_src/chrome/browser/net/net_impl_cc_ext_sources.gni b/vanadium/chromium_src/chrome/browser/net/net_impl_cc_ext_sources.gni
+index 8ffe0c0..2bfb1ad 100644
+--- a/vanadium/chromium_src/chrome/browser/net/net_impl_cc_ext_sources.gni
++++ b/vanadium/chromium_src/chrome/browser/net/net_impl_cc_ext_sources.gni
+@@ -6,6 +6,7 @@
+ # Three lines of code for minimizing conflicts in rebasing changes
+ # Three lines of code for minimizing conflicts in rebasing changes
+ net_impl_cc_ext_full_path_sources = [
++  "//vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.cc",
+ ]
+ # Three lines of code for minimizing conflicts in rebasing changes
+ # Three lines of code for minimizing conflicts in rebasing changes
+diff --git a/vanadium/chromium_src/chrome/browser/tor/android/BUILD.gn b/vanadium/chromium_src/chrome/browser/tor/android/BUILD.gn
+new file mode 100644
+index 0000000..830bd20
+--- /dev/null
++++ b/vanadium/chromium_src/chrome/browser/tor/android/BUILD.gn
+@@ -0,0 +1,36 @@
++# Copyright 2026 The Vanadium Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++import("//build/config/android/rules.gni")
++
++android_library("tor_settings_java") {
++  sources = [
++    "java/src/org/chromium/chrome/browser/tor/settings/TorSettings.java",
++    "java/src/org/chromium/chrome/browser/tor/settings/TorSettingsUtils.java",
++  ]
++
++  deps = [
++    ":tor_settings_resources",
++    "//base:base_java",
++    "//base:supplier_java",
++    "//chrome/browser/preferences:java",
++    "//chrome/browser/profiles/android:java",
++    "//chrome/browser/settings:java",
++    "//components/browser_ui/settings/android:java",
++    "//components/prefs/android:java",
++    "//components/user_prefs/android:java",
++    "//third_party/androidx:androidx_annotation_annotation_java",
++    "//third_party/androidx:androidx_preference_preference_java",
++    "//vanadium/chromium_src/base/settings/android:base_settings_java",
++  ]
++
++  resources_package = "org.chromium.chrome"
++}
++
++android_resources("tor_settings_resources") {
++  sources = [
++    "java/res/xml/tor_preferences.xml",
++  ]
++  deps = [ "//chrome/browser/ui/android/strings:ui_strings_grd" ]
++}
+diff --git a/vanadium/chromium_src/chrome/browser/tor/android/java/res/xml/tor_preferences.xml b/vanadium/chromium_src/chrome/browser/tor/android/java/res/xml/tor_preferences.xml
+new file mode 100644
+index 0000000..32cd2ae
+--- /dev/null
++++ b/vanadium/chromium_src/chrome/browser/tor/android/java/res/xml/tor_preferences.xml
+@@ -0,0 +1,32 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright 2026 The Vanadium Authors
++     Use of this source code is governed by a BSD-style license that can be
++     found in the LICENSE file. -->
++
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto">
++
++    <org.chromium.components.browser_ui.settings.ChromeSwitchPreference
++        android:key="tor_enabled"
++        android:title="@string/tor_enabled_title"
++        android:summary="@string/tor_enabled_summary"
++        android:persistent="false"/>
++
++    <org.chromium.components.browser_ui.settings.ChromeBasePreference
++        android:key="tor_socks_host"
++        android:title="@string/tor_socks_host_title"
++        android:summary="@string/tor_socks_host_summary"
++        android:persistent="false"/>
++
++    <org.chromium.components.browser_ui.settings.ChromeBasePreference
++        android:key="tor_socks_port"
++        android:title="@string/tor_socks_port_title"
++        android:summary="@string/tor_socks_port_summary"
++        android:persistent="false"/>
++
++    <Preference
++        android:key="tor_keepalive_info"
++        android:title="@string/tor_keepalive_title"
++        android:summary="@string/tor_keepalive_summary"
++        android:selectable="false"/>
++</PreferenceScreen>
+diff --git a/vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettings.java b/vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettings.java
+new file mode 100644
+index 0000000..ca35e3f
+--- /dev/null
++++ b/vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettings.java
+@@ -0,0 +1,137 @@
++// Copyright 2026 The Vanadium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.tor.settings;
++
++import android.app.AlertDialog;
++import android.content.Context;
++import android.os.Bundle;
++import android.text.InputType;
++import android.widget.EditText;
++
++import androidx.preference.Preference;
++
++import org.chromium.base.supplier.MonotonicObservableSupplier;
++import org.chromium.base.supplier.ObservableSuppliers;
++import org.chromium.base.supplier.SettableMonotonicObservableSupplier;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.R;
++import org.chromium.chrome.browser.profiles.Profile;
++import org.chromium.chrome.browser.settings.ChromeBaseSettingsFragment;
++import org.chromium.components.browser_ui.settings.ChromeSwitchPreference;
++import org.chromium.components.browser_ui.settings.EmbeddableSettingsPage.AnimationType;
++import org.chromium.components.browser_ui.settings.SettingsUtils;
++
++@NullMarked
++public class TorSettings extends ChromeBaseSettingsFragment {
++    static final String PREF_TOR_ENABLED = "tor_enabled";
++    static final String PREF_TOR_SOCKS_HOST = "tor_socks_host";
++    static final String PREF_TOR_SOCKS_PORT = "tor_socks_port";
++
++    private final SettableMonotonicObservableSupplier<String> mPageTitle =
++            ObservableSuppliers.createMonotonic();
++
++    @Override
++    public void onCreatePreferences(
++            @Nullable Bundle savedInstanceState, @Nullable String rootKey) {
++        SettingsUtils.addPreferencesFromResource(this, R.xml.tor_preferences);
++        mPageTitle.set(getString(R.string.tor_settings_title));
++
++        ChromeSwitchPreference enabled =
++                (ChromeSwitchPreference) findPreference(PREF_TOR_ENABLED);
++        if (enabled != null) {
++            enabled.setChecked(TorSettingsUtils.isTorEnabled(getProfile()));
++            enabled.setOnPreferenceChangeListener((pref, newValue) -> {
++                TorSettingsUtils.setTorEnabled(getProfile(), (Boolean) newValue);
++                updateDependentPreferences();
++                return true;
++            });
++        }
++
++        Preference hostPref = findPreference(PREF_TOR_SOCKS_HOST);
++        if (hostPref != null) {
++            hostPref.setOnPreferenceClickListener(pref -> {
++                showTextDialog(pref.getTitle(), TorSettingsUtils.getSocksHost(getProfile()),
++                        InputType.TYPE_CLASS_TEXT, value -> {
++                            TorSettingsUtils.setSocksHost(getProfile(), value);
++                            updateDependentPreferences();
++                        });
++                return true;
++            });
++        }
++
++        Preference portPref = findPreference(PREF_TOR_SOCKS_PORT);
++        if (portPref != null) {
++            portPref.setOnPreferenceClickListener(pref -> {
++                showTextDialog(pref.getTitle(),
++                        Integer.toString(TorSettingsUtils.getSocksPort(getProfile())),
++                        InputType.TYPE_CLASS_NUMBER, value -> {
++                            try {
++                                TorSettingsUtils.setSocksPort(
++                                        getProfile(), Integer.parseInt(value.trim()));
++                                updateDependentPreferences();
++                            } catch (NumberFormatException e) {
++                                // Ignore invalid input.
++                            }
++                        });
++                return true;
++            });
++        }
++
++        updateDependentPreferences();
++    }
++
++    public static String getSummary(Profile profile, Context context) {
++        if (TorSettingsUtils.isTorEnabled(profile)) {
++            return context.getString(R.string.tor_settings_summary_enabled,
++                    TorSettingsUtils.getSocksHost(profile),
++                    TorSettingsUtils.getSocksPort(profile));
++        }
++        return context.getString(R.string.tor_settings_summary_disabled);
++    }
++
++    @Override
++    public MonotonicObservableSupplier<String> getPageTitle() {
++        return mPageTitle;
++    }
++
++    @Override
++    public int getAnimationType() {
++        return AnimationType.PROPERTY;
++    }
++
++    private void updateDependentPreferences() {
++        boolean enabled = TorSettingsUtils.isTorEnabled(getProfile());
++        Preference hostPref = findPreference(PREF_TOR_SOCKS_HOST);
++        Preference portPref = findPreference(PREF_TOR_SOCKS_PORT);
++        if (hostPref != null) {
++            hostPref.setEnabled(enabled);
++            hostPref.setSummary(TorSettingsUtils.getSocksHost(getProfile()));
++        }
++        if (portPref != null) {
++            portPref.setEnabled(enabled);
++            portPref.setSummary(Integer.toString(TorSettingsUtils.getSocksPort(getProfile())));
++        }
++    }
++
++    private interface TextDialogCallback {
++        void onResult(String value);
++    }
++
++    private void showTextDialog(CharSequence title, String initial, int inputType,
++            TextDialogCallback callback) {
++        final EditText input = new EditText(requireContext());
++        input.setInputType(inputType);
++        input.setText(initial);
++        input.setSelection(initial.length());
++        new AlertDialog.Builder(requireContext())
++                .setTitle(title)
++                .setView(input)
++                .setPositiveButton(android.R.string.ok,
++                        (d, w) -> callback.onResult(input.getText().toString().trim()))
++                .setNegativeButton(android.R.string.cancel, null)
++                .show();
++    }
++}
+diff --git a/vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettingsUtils.java b/vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettingsUtils.java
+new file mode 100644
+index 0000000..fdf8a2b
+--- /dev/null
++++ b/vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettingsUtils.java
+@@ -0,0 +1,50 @@
++// Copyright 2026 The Vanadium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++package org.chromium.chrome.browser.tor.settings;
++
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.chrome.browser.preferences.Pref;
++import org.chromium.chrome.browser.profiles.Profile;
++import org.chromium.components.user_prefs.UserPrefs;
++
++@NullMarked
++final class TorSettingsUtils {
++    static final String DEFAULT_SOCKS_HOST = "127.0.0.1";
++    static final int DEFAULT_SOCKS_PORT = 9050;
++
++    private TorSettingsUtils() {}
++
++    static boolean isTorEnabled(Profile profile) {
++        return UserPrefs.get(profile).getBoolean(Pref.TOR_ENABLED);
++    }
++
++    static void setTorEnabled(Profile profile, boolean enabled) {
++        UserPrefs.get(profile).setBoolean(Pref.TOR_ENABLED, enabled);
++    }
++
++    static String getSocksHost(Profile profile) {
++        String host = UserPrefs.get(profile).getString(Pref.TOR_SOCKS_HOST);
++        return host == null || host.isEmpty() ? DEFAULT_SOCKS_HOST : host;
++    }
++
++    static void setSocksHost(Profile profile, String host) {
++        if (host == null || host.isEmpty()) {
++            host = DEFAULT_SOCKS_HOST;
++        }
++        UserPrefs.get(profile).setString(Pref.TOR_SOCKS_HOST, host);
++    }
++
++    static int getSocksPort(Profile profile) {
++        int port = UserPrefs.get(profile).getInteger(Pref.TOR_SOCKS_PORT);
++        return port <= 0 || port > 65535 ? DEFAULT_SOCKS_PORT : port;
++    }
++
++    static void setSocksPort(Profile profile, int port) {
++        if (port <= 0 || port > 65535) {
++            port = DEFAULT_SOCKS_PORT;
++        }
++        UserPrefs.get(profile).setInteger(Pref.TOR_SOCKS_PORT, port);
++    }
++}
+diff --git a/vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.cc b/vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.cc
+new file mode 100644
+index 0000000..597eeb3
+--- /dev/null
++++ b/vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.cc
+@@ -0,0 +1,47 @@
++// Copyright 2026 The Vanadium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.h"
++
++#include "base/strings/string_number_conversions.h"
++#include "chrome/common/pref_names.h"
++#include "components/prefs/pref_service.h"
++#include "vanadium/chromium_src/net/proxy_resolution/proxy_config_service_tor.h"
++
++namespace vanadium {
++namespace {
++
++constexpr char kDefaultTorSocksHost[] = "127.0.0.1";
++constexpr int kDefaultTorSocksPort = 9050;
++
++}  // namespace
++
++void RegisterTorProfilePrefs(PrefRegistrySimple* registry) {
++  registry->RegisterBooleanPref(prefs::kTorEnabled, false);
++  registry->RegisterStringPref(prefs::kTorSocksHost, kDefaultTorSocksHost);
++  registry->RegisterIntegerPref(prefs::kTorSocksPort, kDefaultTorSocksPort);
++}
++
++bool IsTorEnabled(PrefService* prefs) {
++  return prefs && prefs->GetBoolean(prefs::kTorEnabled);
++}
++
++std::string GetTorProxyUri(PrefService* prefs) {
++  std::string host = prefs->GetString(prefs::kTorSocksHost);
++  if (host.empty()) {
++    host = kDefaultTorSocksHost;
++  }
++  int port = prefs->GetInteger(prefs::kTorSocksPort);
++  if (port <= 0 || port > 65535) {
++    port = kDefaultTorSocksPort;
++  }
++  return "socks5://" + host + ":" + base::NumberToString(port);
++}
++
++std::unique_ptr<net::ProxyConfigService> CreateTorProxyConfigService(
++    PrefService* prefs) {
++  return std::make_unique<net::ProxyConfigServiceTor>(GetTorProxyUri(prefs));
++}
++
++}  // namespace vanadium
+diff --git a/vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.h b/vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.h
+new file mode 100644
+index 0000000..e0a54d2
+--- /dev/null
++++ b/vanadium/chromium_src/chrome/browser/tor/tor_proxy_config.h
+@@ -0,0 +1,29 @@
++// Copyright 2026 The Vanadium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef VANADIUM_CHROMIUM_SRC_CHROME_BROWSER_TOR_TOR_PROXY_CONFIG_H_
++#define VANADIUM_CHROMIUM_SRC_CHROME_BROWSER_TOR_TOR_PROXY_CONFIG_H_
++
++#include <memory>
++#include <string>
++
++#include "components/prefs/pref_registry_simple.h"
++
++class PrefService;
++
++namespace net {
++class ProxyConfigService;
++}
++
++namespace vanadium {
++
++void RegisterTorProfilePrefs(PrefRegistrySimple* registry);
++bool IsTorEnabled(PrefService* prefs);
++std::string GetTorProxyUri(PrefService* prefs);
++std::unique_ptr<net::ProxyConfigService> CreateTorProxyConfigService(
++    PrefService* prefs);
++
++}  // namespace vanadium
++
++#endif  // VANADIUM_CHROMIUM_SRC_CHROME_BROWSER_TOR_TOR_PROXY_CONFIG_H_
+diff --git a/vanadium/chromium_src/chrome/browser/ui/android/strings/android_chrome_ext_strings.grdp b/vanadium/chromium_src/chrome/browser/ui/android/strings/android_chrome_ext_strings.grdp
+index 3dc9d04..88ada95 100644
+--- a/vanadium/chromium_src/chrome/browser/ui/android/strings/android_chrome_ext_strings.grdp
++++ b/vanadium/chromium_src/chrome/browser/ui/android/strings/android_chrome_ext_strings.grdp
+@@ -47,4 +47,38 @@
+   <message name="IDS_WEBRTC_POLICY_DISABLE_NON_PROXIED_UDP" desc="Select value">
+     Disable non-proxied UDP
+   </message>
++  <!-- Tor / Orbot -->
++  <message name="IDS_TOR_SETTINGS_TITLE" desc="Title of Tor settings">
++    Tor
++  </message>
++  <message name="IDS_TOR_SETTINGS_SUMMARY_DISABLED" desc="Summary when Tor is disabled">
++    Off
++  </message>
++  <message name="IDS_TOR_SETTINGS_SUMMARY_ENABLED" desc="Summary when Tor is enabled">
++    On · <ph name="HOST">$1<ex>127.0.0.1</ex></ph>:<ph name="PORT">$2<ex>9050</ex></ph>
++  </message>
++  <message name="IDS_TOR_ENABLED_TITLE" desc="Toggle to enable Tor">
++    Use Tor
++  </message>
++  <message name="IDS_TOR_ENABLED_SUMMARY" desc="Summary for Tor toggle">
++    Route traffic through an external Tor client such as Orbot. Restart may be required after changing this setting.
++  </message>
++  <message name="IDS_TOR_SOCKS_HOST_TITLE" desc="Tor SOCKS host setting">
++    SOCKS host
++  </message>
++  <message name="IDS_TOR_SOCKS_HOST_SUMMARY" desc="Default Tor SOCKS host hint">
++    Default 127.0.0.1 (Orbot)
++  </message>
++  <message name="IDS_TOR_SOCKS_PORT_TITLE" desc="Tor SOCKS port setting">
++    SOCKS port
++  </message>
++  <message name="IDS_TOR_SOCKS_PORT_SUMMARY" desc="Default Tor SOCKS port hint">
++    Default 9050 (Orbot)
++  </message>
++  <message name="IDS_TOR_KEEPALIVE_TITLE" desc="Title for KeepAliveIsolateSOCKSAuth guidance">
++    Enable KeepAliveIsolateSOCKSAuth
++  </message>
++  <message name="IDS_TOR_KEEPALIVE_SUMMARY" desc="Guidance to enable KeepAliveIsolateSOCKSAuth in Orbot or torrc">
++    In Orbot, enable "Keep Isolated Circuits Alive" (or add KeepAliveIsolateSOCKSAuth to your SOCKSPort in torrc). This keeps first-party Tor circuits alive the way Tor Browser does.
++  </message>
+ </grit-part>
+-- 
+2.43.0
+
