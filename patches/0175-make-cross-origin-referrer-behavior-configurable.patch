@@ -170,7 +170,7 @@ index 0aa7b401538e6..ca129825aec84 100644
  inline constexpr char kEnableDoNotTrack[] = "enable_do_not_track";
  
 diff --git a/content/browser/renderer_host/navigation_request.cc b/content/browser/renderer_host/navigation_request.cc
-index d19a504aa6a1f..e3e8d661148a0 100644
+index d3bfe064331fb..9be85348a3cc9 100644
 --- a/content/browser/renderer_host/navigation_request.cc
 +++ b/content/browser/renderer_host/navigation_request.cc
 @@ -392,6 +392,44 @@ std::string ComputeUserAgentValue(const std::string& user_agent_override) {
@@ -228,7 +228,7 @@ index d19a504aa6a1f..e3e8d661148a0 100644
    // Next, set the HTTP Origin if needed.
    std::optional<std::string> existing_origin =
        headers->GetHeader(net::HttpRequestHeaders::kOrigin);
-@@ -4143,6 +4184,9 @@ void NavigationRequest::OnRequestRedirected(
+@@ -4180,6 +4221,9 @@ void NavigationRequest::OnRequestRedirected(
    common_params_->referrer->url = GURL(redirect_info.new_referrer);
    common_params_->referrer = Referrer::SanitizeForRequest(
        common_params_->url, *common_params_->referrer);
@@ -238,7 +238,7 @@ index d19a504aa6a1f..e3e8d661148a0 100644
  
    // On redirects, the initial referrer is no longer correct, so it must
    // be updated.  (A parallel process updates the outgoing referrer in the
-@@ -10045,6 +10089,9 @@ void NavigationRequest::UpdateStateFollowingRedirect(
+@@ -10154,6 +10198,9 @@ void NavigationRequest::UpdateStateFollowingRedirect(
    }
  
    common_params_->referrer = sanitized_referrer_.Clone();
@@ -248,7 +248,7 @@ index d19a504aa6a1f..e3e8d661148a0 100644
  
    was_redirected_ = true;
    redirect_chain_.push_back(common_params_->url);
-@@ -11149,6 +11196,9 @@ void NavigationRequest::SetReferrer(blink::mojom::ReferrerPtr referrer) {
+@@ -11258,6 +11305,9 @@ void NavigationRequest::SetReferrer(blink::mojom::ReferrerPtr referrer) {
    sanitized_referrer_ =
        Referrer::SanitizeForRequest(common_params_->url, *referrer);
    common_params_->referrer = sanitized_referrer_.Clone();
@@ -295,7 +295,7 @@ index ca04d96bd8681..20628c6022d18 100644
  
  void RenderFrameImpl::DidLoadResourceFromMemoryCache(
 diff --git a/services/network/network_context.cc b/services/network/network_context.cc
-index b8e4c44459884..51c0d986ddd7f 100644
+index 512fd635fa8cc..b31e9888244e7 100644
 --- a/services/network/network_context.cc
 +++ b/services/network/network_context.cc
 @@ -2412,6 +2412,15 @@ void NetworkContext::SetEnableReferrers(bool enable_referrers) {
@@ -323,7 +323,7 @@ index b8e4c44459884..51c0d986ddd7f 100644
            std::move(params_->proxy_error_client), this);
    network_delegate_ = network_delegate.get();
 diff --git a/services/network/network_context.h b/services/network/network_context.h
-index 3b9f6050b8424..797b341e81f3c 100644
+index ad2da9aa515df..0a1b2a0989838 100644
 --- a/services/network/network_context.h
 +++ b/services/network/network_context.h
 @@ -70,6 +70,7 @@

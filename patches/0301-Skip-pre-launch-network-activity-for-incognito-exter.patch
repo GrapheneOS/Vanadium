@@ -8,7 +8,7 @@ Subject: [PATCH] Skip pre-launch network activity for incognito external links
  1 file changed, 2 insertions(+)
 
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/LaunchIntentDispatcher.java b/chrome/android/java/src/org/chromium/chrome/browser/LaunchIntentDispatcher.java
-index 51c1f66d5eed3..dbc1a0fb0eaf0 100644
+index 335f5782a907b..0474269c7756f 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/LaunchIntentDispatcher.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/LaunchIntentDispatcher.java
 @@ -315,6 +315,7 @@ public class LaunchIntentDispatcher {
@@ -19,7 +19,7 @@ index 51c1f66d5eed3..dbc1a0fb0eaf0 100644
          if (Intent.ACTION_VIEW.equals(mIntent.getAction())) {
              String maybeUrl = IntentHandler.getUrlFromIntent(mIntent);
              if (maybeUrl != null) {
-@@ -545,6 +546,7 @@ public class LaunchIntentDispatcher {
+@@ -542,6 +543,7 @@ public class LaunchIntentDispatcher {
  
      private boolean maybeStartNavigation() {
          if (!ProfileManager.isInitialized()) return false;
