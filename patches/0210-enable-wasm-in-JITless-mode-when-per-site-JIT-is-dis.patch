@@ -8,10 +8,10 @@ Subject: [PATCH] enable wasm in JITless mode when per-site JIT is disabled
  1 file changed, 2 insertions(+)
 
 diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
-index 03bdfa57e214d..7708384ad73bf 100644
+index a9e732228000e..4b4c8cd9cc597 100644
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
-@@ -3884,6 +3884,8 @@ void RenderProcessHostImpl::AppendRendererCommandLine(
+@@ -3890,6 +3890,8 @@ void RenderProcessHostImpl::AppendRendererCommandLine(
    if (IsJitDisabled()) {
      AppendToCommaSeparatedSwitch(
          command_line, blink::switches::kJavaScriptFlags, "--jitless");
