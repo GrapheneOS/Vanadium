@@ -5,12 +5,12 @@ Subject: [PATCH] Disable native Android NTP wallpaper metadata
 
 Leave the metadata service absent and complete its JNI requests with null. Use the guarded background getter so persisted collections stay inert during refresh while local theme changes still work.
 ---
- .../ntp_android_background_service_factory.cc | 14 +-----
- .../ntp_android_custom_background_service.cc  | 17 ++++++-
+ .../ntp_android_background_service_factory.cc | 14 +----
+ .../ntp_android_custom_background_service.cc  | 17 +++++-
  .../ntp_android_custom_background_service.h   |  1 +
- ...roid_custom_background_service_unittest.cc | 50 ++++++++++++++++++-
+ ...roid_custom_background_service_unittest.cc | 53 ++++++++++++++++++-
  .../ntp_theme_collection_bridge.cc            |  5 +-
- 5 files changed, 70 insertions(+), 17 deletions(-)
+ 5 files changed, 73 insertions(+), 17 deletions(-)
 
 diff --git a/chrome/browser/ntp_customization/ntp_android_background_service_factory.cc b/chrome/browser/ntp_customization/ntp_android_background_service_factory.cc
 index e8bff67ea9617..f928f1f3ec30b 100644
@@ -106,7 +106,7 @@ index f83c1054b106d..e87bc43557a36 100644
    void OnNextCollectionImageAvailable() override;
    std::optional<int> GetNextRefreshTimestamp() const override;
 diff --git a/chrome/browser/ntp_customization/ntp_android_custom_background_service_unittest.cc b/chrome/browser/ntp_customization/ntp_android_custom_background_service_unittest.cc
-index 8a8c016015890..e32a17fdb509c 100644
+index 8a8c016015890..7d99ea564e13b 100644
 --- a/chrome/browser/ntp_customization/ntp_android_custom_background_service_unittest.cc
 +++ b/chrome/browser/ntp_customization/ntp_android_custom_background_service_unittest.cc
 @@ -25,6 +25,7 @@
@@ -132,7 +132,7 @@ index 8a8c016015890..e32a17fdb509c 100644
          syncer::DataTypeStoreTestUtil::FactoryForForwardingStore(store_.get()));
    }
  
-@@ -744,6 +745,51 @@ TEST_F(NtpAndroidCustomBackgroundServiceTest,
+@@ -744,6 +745,54 @@ TEST_F(NtpAndroidCustomBackgroundServiceTest,
    service_->SetSyncedThemeBridgeForTesting(nullptr);
  }
  
@@ -163,8 +163,11 @@ index 8a8c016015890..e32a17fdb509c 100644
 +TEST_F(NtpAndroidCustomBackgroundServiceTest,
 +       LegacyWallpaperWithoutMetadataStaysInert) {
 +  auto profile = TestingProfile::Builder().Build();
-+  const auto specifics = CreateTestThemeSpecifics(
-+      kTestValidUrl, kTestCollectionId, /*daily_refresh_enabled=*/true);
++  sync_pb::ThemeAndroidSpecifics specifics =
++      CreateTestThemeSpecifics(kTestValidUrl, kTestCollectionId);
++  // Any non-zero refresh timestamp marks the wallpaper as refreshed daily.
++  specifics.mutable_ntp_background()->set_refresh_timestamp_unix_epoch_seconds(
++      1234);
 +  auto background =
 +      themes::GetBackgroundDictFromProto(specifics.ntp_background());
 +  background.Set(kNtpCustomBackgroundResumeToken, "resume");
