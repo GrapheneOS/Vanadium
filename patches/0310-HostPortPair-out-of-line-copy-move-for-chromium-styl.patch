@@ -1,0 +1,76 @@
+From 824478c6574ecc60485fef5d2168cc7f15b9567a Mon Sep 17 00:00:00 2001
+From: Cursor Agent <cursoragent@cursor.com>
+Date: Thu, 3 Dec 2026 12:02:38 +0100
+Subject: [PATCH] HostPortPair: out-of-line copy/move for chromium-style
+
+Adding SOCKS credentials makes HostPortPair a complex class under the
+chromium-style plugin. Declare and define copy/move/destructor out of
+line, and move credential setters out of line so official -Werror builds
+succeed.
+---
+ net/base/host_port_pair.cc | 14 ++++++++++++++
+ net/base/host_port_pair.h  |  9 +++++++--
+ 2 files changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/net/base/host_port_pair.cc b/net/base/host_port_pair.cc
+index 7d0e4c9e05..47914407b2 100644
+--- a/net/base/host_port_pair.cc
++++ b/net/base/host_port_pair.cc
+@@ -31,6 +31,12 @@ constexpr std::string_view kValuePortKey = "port";
+ }  // namespace
+ 
+ HostPortPair::HostPortPair() : port_(0) {}
++HostPortPair::HostPortPair(const HostPortPair&) = default;
++HostPortPair& HostPortPair::operator=(const HostPortPair&) = default;
++HostPortPair::HostPortPair(HostPortPair&&) = default;
++HostPortPair& HostPortPair::operator=(HostPortPair&&) = default;
++HostPortPair::~HostPortPair() = default;
++
+ 
+ HostPortPair::HostPortPair(std::string_view in_host, uint16_t in_port)
+     : port_(in_port), host_(in_host) {}
+@@ -50,6 +56,14 @@ HostPortPair::HostPortPair(std::string_view username,
+   set_password(std::string(password));
+ }
+ 
++void HostPortPair::set_username(std::string username) {
++  username_ = std::move(username);
++}
++
++void HostPortPair::set_password(std::string password) {
++  password_ = std::move(password);
++}
++
+ // static
+ HostPortPair HostPortPair::FromURL(const GURL& url) {
+   return HostPortPair(url.HostNoBracketsPiece(),
+diff --git a/net/base/host_port_pair.h b/net/base/host_port_pair.h
+index 883c114636..6ae9c8da19 100644
+--- a/net/base/host_port_pair.h
++++ b/net/base/host_port_pair.h
+@@ -28,6 +28,11 @@ class IPEndPoint;
+ class NET_EXPORT HostPortPair {
+  public:
+   HostPortPair();
++  HostPortPair(const HostPortPair&);
++  HostPortPair& operator=(const HostPortPair&);
++  HostPortPair(HostPortPair&&);
++  HostPortPair& operator=(HostPortPair&&);
++  ~HostPortPair();
+   // If |in_host| represents an IPv6 address, it should not bracket the address.
+   HostPortPair(std::string_view in_host, uint16_t in_port);
+   HostPortPair(const char* in_host, uint16_t in_port);
+@@ -73,8 +78,8 @@ class NET_EXPORT HostPortPair {
+   const std::string& username() const { return username_; }
+   const std::string& password() const { return password_; }
+ 
+-  void set_username(std::string username) { username_ = std::move(username); }
+-  void set_password(std::string password) { password_ = std::move(password); }
++  void set_username(std::string username);
++  void set_password(std::string password);
+ 
+   // ToString() will convert the HostPortPair to "host:port".  If |host_| is an
+   // IPv6 literal, it will add brackets around |host_|.
+-- 
+2.53.0
+

@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cursor Agent <cursoragent@cursor.com>
+Date: Fri, 4 Dec 2026 13:55:00 +0100
+Subject: [PATCH] TorSettings: import AnimationType from SettingsFragment
+
+EmbeddableSettingsPage inherits AnimationType but Java requires the
+canonical declaring type in the import, which is SettingsFragment.
+
+diff --git a/vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettings.java b/vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettings.java
+--- a/vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettings.java
++++ b/vanadium/chromium_src/chrome/browser/tor/android/java/src/org/chromium/chrome/browser/tor/settings/TorSettings.java
+@@ -21,7 +21,7 @@ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.settings.ChromeBaseSettingsFragment;
+ import org.chromium.components.browser_ui.settings.ChromeSwitchPreference;
+-import org.chromium.components.browser_ui.settings.EmbeddableSettingsPage.AnimationType;
++import org.chromium.components.browser_ui.settings.SettingsFragment.AnimationType;
+ import org.chromium.components.browser_ui.settings.SettingsUtils;
+ 
+ @NullMarked
