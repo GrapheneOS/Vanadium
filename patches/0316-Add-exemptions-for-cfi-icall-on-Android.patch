@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: quh4gko8 <88831734+quh4gko8@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 09:51:34 +0000
+Subject: [PATCH] Add exemptions for cfi-icall on Android
+
+cfi-icall only knows functions which the library defines or links to.
+Calls through function pointers from system libraries, which are looked
+up at runtime or passed in tables such as JNIEnv, would always fail.
+Upstream only uses cfi-icall for Linux on x86_64, so its exemptions don't
+cover Android.
+
+This has no effect until use_cfi_icall is enabled.
+
+Use the Android CFI condition from the sanitizer config so that the
+exemptions follow the compile and link flags, including with HWASan.
+---
+ vanadium/chromium_src/build/config/BUILD.gn   | 11 +++++
+ .../build/config/cfi_icall_ignores.txt        | 40 +++++++++++++++++++
+ 2 files changed, 51 insertions(+)
+ create mode 100644 vanadium/chromium_src/build/config/cfi_icall_ignores.txt
+
+diff --git a/vanadium/chromium_src/build/config/BUILD.gn b/vanadium/chromium_src/build/config/BUILD.gn
+index 86d336f725603..f6d4eb1700262 100644
+--- a/vanadium/chromium_src/build/config/BUILD.gn
++++ b/vanadium/chromium_src/build/config/BUILD.gn
+@@ -14,6 +14,11 @@ if (current_toolchain == default_toolchain) {
+   import("//build/toolchain/concurrent_links.gni")
+ }
+ 
++# Match the Android CFI policy in //build/config/sanitizers, including
++# HWASan only in the default toolchain.
++_use_android_cfi = is_android && is_cfi &&
++                   (current_toolchain == default_toolchain || !is_hwasan)
++
+ # This file is based on //build/config/android/BUILD.gn.
+ # This is included by reference in the //build/config/compiler config that
+ # is applied to all targets. It is here to separate out the logic that is
+@@ -46,6 +51,12 @@ config("compiler") {
+     ]
+   }
+ 
++  if (_use_android_cfi && use_cfi_icall) {
++    # Added to the exemptions in //tools/cfi/ignores.txt.
++    cflags += [ "-fsanitize-ignorelist=" +
++                rebase_path("cfi_icall_ignores.txt", root_build_dir) ]
++  }
++
+   # Match -fstack-protector-strong for Android and the Linux host tools.
+   if (target_os == "android") {
+     rustflags += [ "-Zstack-protector=strong" ]
+diff --git a/vanadium/chromium_src/build/config/cfi_icall_ignores.txt b/vanadium/chromium_src/build/config/cfi_icall_ignores.txt
+new file mode 100644
+index 0000000000000..189a5356db60c
+--- /dev/null
++++ b/vanadium/chromium_src/build/config/cfi_icall_ignores.txt
+@@ -0,0 +1,40 @@
++#!special-case-list-v2
++
++[cfi-icall]
++# JNI function tables are in libart.so.
++src:*/jni.h
++fun:*FindClassHook*
++
++# Function tables passed to WebView by the platform.
++src:*android_webview/browser/gfx/aw_draw_fn_impl.cc
++src:*android_webview/browser/gfx/hardware_renderer.cc
++src:*android_webview/browser/gfx/java_browser_view_renderer_helper.cc
++src:*android_webview/browser/gfx/overlay_processor_webview.cc
++
++# Functions from system libraries, resolved at runtime.
++src:*android_webview/browser/aw_pac_processor.cc
++src:*android_webview/browser/gfx/scoped_app_gl_state_restore_impl_angle.cc
++src:*base/android/linker/ashmem.cc
++src:*base/android/linker/linker_jni.cc
++src:*partition_alloc/tagging.cc
++src:*chrome/browser/android/omnibox/omt_prefetch/suggestions_omt_input_anchor.cc
++src:*components/input/android/scoped_input_receiver.cc
++src:*components/input/android/scoped_input_receiver_callbacks.cc
++src:*components/input/android/scoped_input_transfer_token.cc
++src:*components/viz/service/frame_sinks/external_begin_frame_source_android.cc
++src:*components/viz/service/input/input_manager.cc
++src:*components/viz/service/performance_hint/hint_session.cc
++src:*net/android/network_library.cc
++src:*ui/gfx/android/android_surface_control_compat.cc
++fun:*WarmUpSeccompSandbox*
++src:*third_party/androidx/local_modifications/graphics_core/cpp/*
++src:*third_party/perfetto/src/base/utils.cc
++src:*third_party/skia/src/ports/SkFontMgr_android_ndk.cpp
++
++# OpenSL ES objects are function tables in libOpenSLES.so.
++src:*media/audio/android/opensles_*
++
++# ANGLE only turns cfi-icall off for these in the default toolchain, which
++# isn't used for the arm64 WebView.
++src:*third_party/angle/src/gpu_info_util/SystemInfo_vulkan.cpp
++src:*third_party/angle/src/third_party/volk/*
