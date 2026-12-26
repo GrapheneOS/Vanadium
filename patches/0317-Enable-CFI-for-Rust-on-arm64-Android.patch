@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: quh4gko8 <88831734+quh4gko8@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 15:28:01 +0000
+Subject: [PATCH] Enable CFI for Rust on arm64 Android
+
+Check the type of functions called indirectly by Rust code, through
+function pointers and trait objects. For trait objects, this is similar
+to cfi-vcall for C++. arm64 is the only Android target for which rustc
+supports CFI.
+
+C and C++ callbacks called from Rust pass if rustc and Clang generate
+the same type identifier. The others need an exemption. This covers the
+callbacks which Blink and the browser UI pass to HarfRust, and V8 to
+temporal_capi and icu_capi. crabbyavif already disables CFI where it
+calls C and C++ callbacks.
+
+C and C++ functions only have a type identifier with cfi-icall. Without
+it, a second list also exempts callbacks which destroy user data.
+
+With cfi-icall, normalize integer types in both languages. Otherwise,
+rustc and Clang generate different types for functions such as read(),
+and LTO only keeps one of them for functions from other libraries. If
+it's the one from Rust, C++ calls to the function through a pointer
+always fail. This crashed the first allocation of PartitionAlloc.
+
+The lists are in a separate config because they crash rustc for
+harfrust. This is fixed by
+https://github.com/rust-lang/rust/pull/167326. The HarfRust callbacks
+are called by harfrust_capi, which still uses the lists.
+
+Keep Rust CFI opt-in. Apply the same condition to the compiler flags
+and the ignorelists. Require an Android toolchain with CFI enabled
+and Rust ThinLTO support. With HWASan only the default toolchain is
+eligible.
+---
+ build/config/BUILDCONFIG.gn                   |  1 +
+ third_party/rust/harfrust/v0_15/BUILD.gn      |  3 +-
+ vanadium/chromium_src/build/config/BUILD.gn   | 40 +++++++++++++++++++
+ .../build/config/rust_cfi_ignores.txt         |  8 ++++
+ .../config/rust_cfi_ignores_no_icall.txt      |  6 +++
+ 5 files changed, 57 insertions(+), 1 deletion(-)
+ create mode 100644 vanadium/chromium_src/build/config/rust_cfi_ignores.txt
+ create mode 100644 vanadium/chromium_src/build/config/rust_cfi_ignores_no_icall.txt
+
+diff --git a/build/config/BUILDCONFIG.gn b/build/config/BUILDCONFIG.gn
+index 7e5ebec4198e7..2efa07fa51d99 100644
+--- a/build/config/BUILDCONFIG.gn
++++ b/build/config/BUILDCONFIG.gn
+@@ -363,6 +363,7 @@ is_posix = !is_win && !is_fuchsia
+ 
+ # Holds all configs used for running the compiler.
+ default_compiler_configs = [
++  "//vanadium/chromium_src/build/config:rust_cfi_ignorelist",
+   "//build/config/compiler/pgo:default_pgo_flags",
+   "//build/config/compiler:afdo",
+   "//build/config/compiler:afdo_optimize_size",
+diff --git a/third_party/rust/harfrust/v0_15/BUILD.gn b/third_party/rust/harfrust/v0_15/BUILD.gn
+index 0ce568c021628..3e5c930929afb 100644
+--- a/third_party/rust/harfrust/v0_15/BUILD.gn
++++ b/third_party/rust/harfrust/v0_15/BUILD.gn
+@@ -133,7 +133,8 @@ cargo_crate("lib") {
+   # Changing (if needed) which configs apply to this specific crate (based on
+   # `extra_kv.configs_to_remove` and `extra_kv.configs_to_add` from
+   # `gnrt_config.toml`).
+-  _configs_to_remove += []
++  _configs_to_remove +=
++      [ "//vanadium/chromium_src/build/config:rust_cfi_ignorelist" ]
+   _configs_to_add += []
+ 
+   # Applying config changes.
+diff --git a/vanadium/chromium_src/build/config/BUILD.gn b/vanadium/chromium_src/build/config/BUILD.gn
+index 72decb9e88d3b..b9a682a319754 100644
+--- a/vanadium/chromium_src/build/config/BUILD.gn
++++ b/vanadium/chromium_src/build/config/BUILD.gn
+@@ -4,6 +4,7 @@
+ 
+ import("//build/config/c++/c++.gni")
+ import("//build/config/compiler/compiler.gni")
++import("//build/config/rust.gni")
+ import("//build/config/sanitizers/sanitizers.gni")
+ 
+ if (is_android) {
+@@ -14,6 +15,13 @@ if (current_toolchain == default_toolchain) {
+   import("//build/toolchain/concurrent_links.gni")
+ }
+ 
++# Follow the C++ CFI policy in //build/config/sanitizers. Of the Android
++# targets, rustc supports CFI only on arm64.
++_use_rust_cfi =
++    is_cfi && (current_toolchain == default_toolchain || !is_hwasan) &&
++    toolchain_supports_rust_thin_lto &&
++    rust_abi_target == "aarch64-linux-android"
++
+ # This file is based on //build/config/android/BUILD.gn.
+ # This is included by reference in the //build/config/compiler config that
+ # is applied to all targets. It is here to separate out the logic that is
+@@ -62,4 +70,36 @@ config("compiler") {
+       rustflags += [ "-Zallow-partial-mitigations=stack-protector" ]
+     }
+   }
++
++  if (_use_rust_cfi) {
++    rustflags += [ "-Zsanitizer=cfi" ]
++
++    if (use_cfi_icall) {
++      # LTO only keeps one type for a function which both languages declare and
++      # another library defines, such as read(). It has to be the same in both.
++      cflags += [ "-fsanitize-cfi-icall-experimental-normalize-integers" ]
++      rustflags += [ "-Zsanitizer-cfi-normalize-integers" ]
++    }
++  }
++}
++
++# Separate from the compiler config so that it can be removed for crates which
++# crash rustc without https://github.com/rust-lang/rust/pull/167326.
++config("rust_cfi_ignorelist") {
++  if (_use_rust_cfi) {
++    rustflags = [ "-Zsanitizer-ignorelist=" +
++                  rebase_path("rust_cfi_ignores.txt", root_build_dir) ]
++
++    # Track each active list separately. Using inputs would also rebuild C++.
++    rustenv = [ "RUST_CFI_IGNORES_HASH=" +
++                string_hash(read_file("rust_cfi_ignores.txt", "string")) ]
++    if (!use_cfi_icall) {
++      # C and C++ functions have no CFI types without cfi-icall.
++      rustflags +=
++          [ "-Zsanitizer-ignorelist=" +
++            rebase_path("rust_cfi_ignores_no_icall.txt", root_build_dir) ]
++      rustenv += [ "RUST_CFI_NO_ICALL_IGNORES_HASH=" + string_hash(
++                       read_file("rust_cfi_ignores_no_icall.txt", "string")) ]
++    }
++  }
+ }
+diff --git a/vanadium/chromium_src/build/config/rust_cfi_ignores.txt b/vanadium/chromium_src/build/config/rust_cfi_ignores.txt
+new file mode 100644
+index 0000000000000..a642214a167fe
+--- /dev/null
++++ b/vanadium/chromium_src/build/config/rust_cfi_ignores.txt
+@@ -0,0 +1,8 @@
++[cfi]
++# Callbacks implemented in C or C++ and called from Rust, for which rustc and
++# Clang generate different type identifiers.
++type:*DiplomatWrite*
++type:*hr_face_t*
++type:*hr_font_t*
++# This calls a Fn closure as FnMut, which has a different type identifier.
++fun:*handle_event_from_callback*
+diff --git a/vanadium/chromium_src/build/config/rust_cfi_ignores_no_icall.txt b/vanadium/chromium_src/build/config/rust_cfi_ignores_no_icall.txt
+new file mode 100644
+index 0000000000000..4d2e45919bc7c
+--- /dev/null
++++ b/vanadium/chromium_src/build/config/rust_cfi_ignores_no_icall.txt
+@@ -0,0 +1,6 @@
++[cfi]
++# Callbacks implemented in C or C++ and called from Rust, which only have a type
++# identifier with cfi-icall. These are functions destroying user data, such as
++# hr_destroy_func_t. This also matches other callbacks which end with a c_void
++# pointer.
++type:*fn(?mut *c_void)
