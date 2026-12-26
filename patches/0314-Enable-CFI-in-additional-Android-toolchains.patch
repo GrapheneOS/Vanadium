@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: quh4gko8 <88831734+quh4gko8@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 05:48:43 +0000
+Subject: [PATCH] Enable CFI in additional Android toolchains
+
+Upstream only adds the CFI compile and link flags in the default
+toolchain. Since upstream commit de12edb33c09 ("Use WebView-specific PGO
+profile for builds using WebView orderfile."), official arm64 builds use
+android_clang_arm64_webview for libwebviewchromium.so, so the arm64
+WebView was built without CFI despite is_cfi = true.
+
+The condition comes from upstream commit 7b6032b3864d ("build: Disable
+LTO and CFI in host builds."), since CFI has little value there and it
+slows down the build. It's no longer needed for that, because
+sanitizers.gni sets is_cfi to false for toolchains which don't build for
+the target.
+
+Also use CFI in the other arm64 and x86_64 Android toolchains:
+
+- android_clang_arm64_webview, which builds the 64-bit WebView library
+  in arm64 builds.
+- android_clang_{arm64,x64}_with_system_allocator, which currently only
+  build a Breakpad test helper.
+- arm64 and x86_64 Android toolchains added by upstream in the future.
+
+CFI is left off for HWASan toolchains other than the default toolchain,
+as Soong does. 32-bit toolchains remain without CFI when used for the
+secondary ABI, so this doesn't cover the 32-bit WebView library in
+multilib builds. Default, host and Robolectric toolchains aren't
+changed.
+---
+ build/config/sanitizers/BUILD.gn | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/build/config/sanitizers/BUILD.gn b/build/config/sanitizers/BUILD.gn
+index d0a31953ad24a..bfc8f8213e884 100644
+--- a/build/config/sanitizers/BUILD.gn
++++ b/build/config/sanitizers/BUILD.gn
+@@ -235,6 +235,12 @@ if (use_dlcloseshim) {
+   }
+ }
+ 
++# Whether to use CFI in this toolchain. Other than the default toolchain, this
++# covers arm64 and x86_64 Android toolchains such as the one for WebView. CFI
++# is left off for HWASan toolchains, as Soong does.
++_use_cfi = is_cfi && (current_toolchain == default_toolchain ||
++                      (is_android && !is_hwasan))
++
+ # Applies linker flags necessary when either :deps or :default_sanitizer_flags
+ # are used.
+ config("default_sanitizer_ldflags") {
+@@ -297,7 +303,7 @@ config("default_sanitizer_ldflags") {
+       }
+     }
+ 
+-    if (is_cfi && current_toolchain == default_toolchain) {
++    if (_use_cfi) {
+       ldflags += [ "-fsanitize=cfi-vcall" ]
+       if (use_cfi_cast) {
+         ldflags += [
+@@ -416,7 +422,7 @@ config("asan_flags") {
+ config("cfi_flags") {
+   cflags = []
+   rustflags = []
+-  if (is_cfi && current_toolchain == default_toolchain) {
++  if (_use_cfi) {
+     if (!defined(cfi_ignorelist_path)) {
+       cfi_ignorelist_path =
+           rebase_path("//tools/cfi/ignores.txt", root_build_dir)
