@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: quh4gko8 <88831734+quh4gko8@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 16:20:37 +0000
+Subject: [PATCH] Enable the strong stack protector for Rust on Android
+
+Match -fstack-protector-strong, which is already used for C and C++.
+
+Include Linux host tools built for Android. Build scripts and proc
+macros use the prebuilt Rust standard library, so allow partial stack
+protection only in their toolchain.
+---
+ vanadium/chromium_src/build/config/BUILD.gn | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/vanadium/chromium_src/build/config/BUILD.gn b/vanadium/chromium_src/build/config/BUILD.gn
+index c2a5ae017deb8..86d336f725603 100644
+--- a/vanadium/chromium_src/build/config/BUILD.gn
++++ b/vanadium/chromium_src/build/config/BUILD.gn
+@@ -45,4 +45,14 @@ config("compiler") {
+       "-Wno-unused-command-line-argument",
+     ]
+   }
++
++  # Match -fstack-protector-strong for Android and the Linux host tools.
++  if (target_os == "android") {
++    rustflags += [ "-Zstack-protector=strong" ]
++    if (toolchain_for_rust_host_build_tools) {
++      # Build scripts and proc macros use rustc's prebuilt standard library,
++      # which lacks stack protection.
++      rustflags += [ "-Zallow-partial-mitigations=stack-protector" ]
++    }
++  }
+ }
